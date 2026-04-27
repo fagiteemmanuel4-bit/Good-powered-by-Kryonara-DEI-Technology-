@@ -1,6 +1,9 @@
+export const dynamic = "force-dynamic"
+
 import { db } from "@/lib/db"
 import ProjectClient from "./project-client"
 import { authSession } from "@/lib/auth-utils"
+import { redirect } from "next/navigation"
 
 const groupProjects = (projects: Awaited<ReturnType<typeof fetchProjects>>) => {
   const now = new Date()
@@ -38,6 +41,10 @@ const groupProjects = (projects: Awaited<ReturnType<typeof fetchProjects>>) => {
 
 const fetchProjects = async () => {
   const session = await authSession()
+
+  if (!session?.user?.id) {
+    redirect("/auth/signin")
+  }
 
   try {
     return await db.project.findMany({
