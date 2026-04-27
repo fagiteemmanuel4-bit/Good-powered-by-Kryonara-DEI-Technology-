@@ -1,0 +1,258 @@
+// src/inngest/functions.ts
+import { Prisma } from "@/generated/prisma/client"
+import { inngest } from "./client"
+import { db } from "@/lib/db"
+import { streamText, generateText, Output } from "ai"
+import { googleModel } from "@/lib/ai"
+import { z } from "zod"
+
+const PageSchema = z.object({
+  pages: z.array(
+    z.object({
+      name: z.string(),
+      path: z.string(),
+      description: z.string(),
+      type: z.enum(["dashboard", "landing", "ecommerce", "form", "settings"]),
+    })
+  ),
+})
+
+const SuggestionsSchema = z.object({
+  suggestions: z.array(z.string()).min(3).max(5),
+})
+
+type ProjectData = Prisma.ProjectUpdateInput & {
+  agentMessage?: string | null
+  currentStep?: string | null
+  totalPages?: number
+  donePages?: number
+  suggestions?: string | null
+}
+
+const updateProject = async (id: string, data: ProjectData) => {
+  await db.project.update({
+    where: { id },
+    data,
+  })
+}
+
+export const generateAppAction = inngest.createFunction(
+  { id: "generate-web-app", triggers: { event: "app/generate.requested" } },
+  async ({ event, step }) => {
+    const { prompt, projectId } = event.data
+
+    await step.run("stram-planning", async () => {
+      await updateProject(projectId, {
+        status: "ANALYZING",
+        currentStep: "Planning your app",
+      })
+
+      const { fullStream } = streamText({
+        model: googleModel,
+        system:
+          "Your are a friendly AI designer. In 2-3 sentences explain how you will build this app, mentioning the design system and key screens. Then list each screen as a short bullet. Be concise",
+        prompt: `Plan the design for ${prompt}`,
+      })
+
+      let accumulated = ""
+      let lastWrite = 0
+
+      for await (const chunk of fullStream) {
+        if (chunk.type === "text-delta") {
+          accumulated += chunk.text
+
+          if (accumulated.length - lastWrite > 80) {
+            await updateProject(projectId, { agentMessage: accumulated })
+            lastWrite = accumulated.length
+          }
+        }
+      }
+
+      await updateProject(projectId, { agentMessage: accumulated })
+    })
+
+    const schema = await step.run("generate-schema", async () => {
+      await updateProject(projectId, {
+        status: "GENERATING",
+        currentStep: "Building the design system",
+      })
+
+      const result = await generateText({
+        model: googleModel,
+        output: Output.object({ schema: PageSchema }),
+        system:
+          "Design a comprehensive app sitemap. Always start with a Design System page.",
+        prompt: `Sitemap for ${prompt}. Include 4 pages total. First page must be name="Design System", path"/design-system", type="dashboard"`,
+      })
+
+      const sitemap = result.output
+
+      await updateProject(projectId, {
+        totalPages: sitemap.pages.length,
+        name: prompt.split(" ").slice(0, 5).join(" "),
+      })
+
+      return sitemap
+    })
+
+    await step.run("generate-skeleton", async () => {
+      for (const page of schema.pages) {
+        await db.page.create({
+          data: {
+            projectId,
+            name: page.name,
+            path: page.path,
+            type: page.type,
+            description: page.description,
+            generating: true,
+            code: null,
+          },
+        })
+      }
+    })
+
+    for (let i = 0; i < schema.pages.length; i++) {
+      const page = schema.pages[i]
+
+      const generated = await step.run(`generate-page-${i}`, async () => {
+        const stepLabel =
+          i === 0
+            ? "Building the design system"
+            : `Applying the design system to the screens (${i}/${schema.pages.length - 1})`
+
+        await updateProject(projectId, { currentStep: stepLabel })
+
+        const project = await db.page.findFirst({
+          where: { projectId, path: page.path },
+        })
+
+        const { text } = await generateText({
+          model: googleModel,
+          system:
+            "You are a Master Web Designer. Output ONLY raw inner HTML for the <body> tag. Use Tailwind via CDN. NO markdown, no code fences, no DOCTYPE.",
+          prompt: `Build a pixel-perfect "${page.name}" screen. 
+          App context: ${prompt}
+          Screen purpose: ${page.description}
+          Style: vibrant, accents, Inter font, realistic data, Tailwind only.
+          `,
+        })
+
+        return {
+          html: text.replace(/```html|```/g, "").trim(),
+          pageId: project?.id ?? "",
+        }
+      })
+
+      await step.run(`save-page-${i}`, async () => {
+        if (generated.pageId) {
+          await db.page.update({
+            where: { id: generated.pageId },
+            data: { code: generated.html, generating: false },
+          })
+        }
+
+        await updateProject(projectId, { donePages: i + 1 })
+      })
+    }
+
+    await step.run("finish", async () => {
+      const result = await generateText({
+        model: googleModel,
+        output: Output.object({ schema: SuggestionsSchema }),
+        prompt: `App: "${prompt}". Give 3-5 short follow-up design prompts a user might want next. Under 45 chars each`,
+      })
+
+      const { suggestions } = result.output as z.infer<typeof SuggestionsSchema>
+
+      await updateProject(projectId, {
+        status: "COMPLETED",
+        currentStep: null,
+        suggestions: JSON.stringify(suggestions),
+      })
+    })
+
+    return { pageCount: schema.pages.length }
+  }
+)
+
+//generate new page for existing design
+export const generatePageAction = inngest.createFunction(
+  {
+    id: "generate-single-page",
+    retries: 1,
+    triggers: { event: "app/add-page.requested" },
+  },
+  async ({ event, step }) => {
+    const { projectId, pageId, prompt, type } = event.data
+
+    const project = await step.run("get-context", async () => {
+      return db.project.findUnique({
+        where: { id: projectId },
+        include: { pages: { where: { code: { not: null } }, take: 1 } },
+      })
+    })
+
+    await step.run("plan-page", async () => {
+      await updateProject(projectId, {
+        status: "GENERATING",
+        currentStep: `Designing: ${prompt}`,
+      })
+
+      const { fullStream } = streamText({
+        model: googleModel,
+        system:
+          "You are a friendly dedsigner. In 1-2 sentences describe how you will build this screen to match the existing app design. Be specific.",
+        prompt: `Plan a new screen: "${prompt}" for an app about: ${project?.prompt ?? ""}`,
+      })
+
+      let accumulated = ""
+      let lastWrite = 0
+
+      for await (const chunk of fullStream) {
+        if (chunk.type === "text-delta") {
+          accumulated += chunk.text
+
+          if (accumulated.length - lastWrite > 80) {
+            await updateProject(projectId, { agentMessage: accumulated })
+            lastWrite = accumulated.length
+          }
+        }
+      }
+
+      await updateProject(projectId, { agentMessage: accumulated })
+    })
+
+    const html = await step.run("generate-html", async () => {
+      const styleRef = project?.pages[0]?.code?.slice(0, 600) ?? ""
+
+      const { text } = await generateText({
+        model: googleModel,
+        system: `You are a Master ${type === "WEB" ? "Web" : "Mobile App"} Designer. Output ONLY raw inner HTML for the <body> tag. Use Tailwind via CDN. NO markdown, no code fences, no DOCTYPE.`,
+        prompt: `Build a pixel-perfect "${prompt}" screen
+        App context: ${project?.prompt ?? prompt}
+        ${styleRef ? `Match the visual style of the existing screens. Reference snippet:\n${styleRef}` : "Style: vibrant accents, Inter font, realistic data, Tailwind only."}
+         Output only the <body> inner HTML.`,
+      })
+
+      return text.replace(/```html|```/g, "").trim()
+    })
+
+    await step.run("save-page", async () => {
+      await db.page.update({
+        where: { id: pageId },
+        data: {
+          name: prompt.split(" ").slice(0, 5).join(" "),
+          code: html,
+          generating: false,
+        },
+      })
+
+      await updateProject(projectId, {
+        status: "COMPLETED",
+        currentStep: null,
+      })
+    })
+
+    return { pageId }
+  }
+)
