@@ -1,7 +1,9 @@
-import { createGateway } from "ai"
+import { createOpenAICompatible } from "@ai-sdk/openai-compatible"
 
-export const aiGateway = createGateway({
-  apiKey: process.env.AI_GATEWAY_API_KEY,
+const openRouter = createOpenAICompatible({
+  name: "openrouter",
+  baseURL: "https://openrouter.ai/api/v1",
+  apiKey: process.env.OPENROUTER_API_KEY,
 })
 
-export const googleModel = aiGateway("google/gemini-3.1-pro-preview")
+export const openRouterModel = openRouter.chatModel("z-ai/glm-5.3:free")
