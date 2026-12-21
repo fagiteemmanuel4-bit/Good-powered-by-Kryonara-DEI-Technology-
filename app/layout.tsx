@@ -3,7 +3,7 @@ import { Roboto } from "next/font/google"
 
 import { ThemeProvider } from "@/components/theme-provider"
 import { Providers } from "./providers"
-import " ./globals.css"
+import "./globals.css"
 
 export const metadata: Metadata = {
   title: "Goo — AI App Design",
