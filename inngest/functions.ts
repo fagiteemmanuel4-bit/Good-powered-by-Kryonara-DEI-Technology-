@@ -7,17 +7,24 @@ import { openRouterModel } from "@/lib/ai"
 import { z } from "zod"
 
 const PageSchema = z.object({
+  // Free models sometimes return the same list under "sitemap" instead of
+  // "pages", and may omit descriptions. Normalize both forms after generation.
   pages: z.array(
     z.object({
       name: z.string(),
       path: z.string(),
-      description: z.string(),
-      // Page.type is stored as a plain string in Prisma and is descriptive
-      // metadata only. Keep validation flexible so new screen categories from
-      // different free models do not abort the entire generation.
+      description: z.string().optional(),
       type: z.string().trim().min(1).transform((value) => value.toLowerCase()),
     })
-  ),
+  ).optional(),
+  sitemap: z.array(
+    z.object({
+      name: z.string(),
+      path: z.string(),
+      description: z.string().optional(),
+      type: z.string().trim().min(1).transform((value) => value.toLowerCase()),
+    })
+  ).optional(),
 })
 
 const SuggestionsSchema = z.object({
@@ -120,14 +127,28 @@ export const generateAppAction = inngest.createFunction(
         prompt: `Sitemap for ${prompt}. Include 4 pages total. First page must be name="Design System", path"/design-system", type="dashboard"`,
       })
 
-      const sitemap = result.output
+      const rawSitemap = result.output
+      const rawPages = rawSitemap.pages ?? rawSitemap.sitemap
+
+      if (!rawPages?.length) {
+        throw new Error("The AI model returned an empty sitemap. Please retry generation.")
+      }
+
+      const pages = rawPages.map((page, index) => ({
+        ...page,
+        description:
+          page.description?.trim() ||
+          (index === 0
+            ? "Shared visual foundations, typography, colors, spacing, and reusable components."
+            : `The ${page.name} screen for the requested application.`),
+      }))
 
       await updateProject(projectId, {
-        totalPages: sitemap.pages.length,
+        totalPages: pages.length,
         name: prompt.split(" ").slice(0, 5).join(" "),
       })
 
-      return sitemap
+      return { pages }
     })
 
     await step.run("generate-skeleton", async () => {
