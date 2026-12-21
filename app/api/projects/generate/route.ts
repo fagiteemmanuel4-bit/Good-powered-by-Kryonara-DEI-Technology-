@@ -6,6 +6,10 @@ import { NextResponse } from "next/server"
 export async function POST(req: Request) {
   try {
     const session = await authSession()
+    if (!session) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    }
+
     const body = (await req.json()) as { prompt?: string; type?: "WEB" | "MOBILE" }
     const prompt = body.prompt?.trim()
     const type = body.type === "WEB" ? "WEB" : "MOBILE"
