@@ -2,7 +2,7 @@
 import { Prisma } from "@/generated/prisma/client"
 import { inngest } from "./client"
 import { db } from "@/lib/db"
-import { streamText, generateText, Output } from "ai"
+import { streamText, generateText } from "ai"
 import { openRouterModel } from "@/lib/ai"
 import { z } from "zod"
 
@@ -23,6 +23,48 @@ const PageSchema = z.object({
 const SuggestionsSchema = z.object({
   suggestions: z.array(z.string()).min(3).max(5),
 })
+
+/**
+ * Free models do not all implement provider-enforced JSON schemas consistently.
+ * Ask for plain JSON, parse it locally, validate it, and retry once with the
+ * validation error instead of failing immediately on provider-specific formats.
+ */
+async function generateJsonObject<T>(
+  system: string,
+  prompt: string,
+  schema: z.ZodType<T>
+): Promise<T> {
+  let lastError = "The model did not return valid JSON."
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const { text } = await generateText({
+      model: openRouterModel,
+      system: `${system} Return ONLY one valid JSON object. Do not use markdown or code fences.`,
+      prompt:
+        attempt === 0
+          ? prompt
+          : `${prompt}\n\nIMPORTANT: Your previous response was invalid: ${lastError}. Return a corrected JSON object with every required field.`,
+    })
+
+    try {
+      const start = text.indexOf("{")
+      const end = text.lastIndexOf("}")
+      if (start < 0 || end <= start) {
+        throw new Error("No JSON object found in model response.")
+      }
+
+      const parsed = schema.safeParse(JSON.parse(text.slice(start, end + 1)))
+      if (parsed.success) return parsed.data
+      lastError = parsed.error.issues
+        .map((issue) => `${issue.path.join(".")}: ${issue.message}`)
+        .join("; ")
+    } catch (error) {
+      lastError = error instanceof Error ? error.message : String(error)
+    }
+  }
+
+  throw new Error(`The AI returned an invalid structured response after retrying: ${lastError}`)
+}
 
 type ProjectData = Prisma.ProjectUpdateInput & {
   agentMessage?: string | null
@@ -112,15 +154,14 @@ export const generateAppAction = inngest.createFunction(
         currentStep: "Building the design system",
       })
 
-      const result = await generateText({
-        model: openRouterModel,
-        output: Output.object({ schema: PageSchema }),
-        system:
-          "Design a comprehensive app sitemap. Always start with a Design System page. Use concise screen categories such as dashboard, landing, ecommerce, form, settings, editor, or library.",
-        prompt: `Sitemap for ${prompt}. Include 4 pages total. First page must be name="Design System", path"/design-system", type="dashboard"`,
-      })
-
-      const sitemap = result.output
+      const sitemap = await generateJsonObject(
+        "You are an expert product designer creating a multi-screen application sitemap.",
+        `Create a sitemap for this app: ${prompt}
+Return an object with exactly this shape:
+{"pages":[{"name":"Design System","path":"/design-system","description":"Design tokens and reusable components","type":"dashboard"}]}
+Include exactly 4 pages. Every page MUST include non-empty name, path, description, and type strings. The first page must be named "Design System" with path "/design-system" and type "dashboard". Use sensible screen types such as dashboard, landing, ecommerce, form, settings, editor, or library. The top-level key must be "pages".`,
+        PageSchema
+      )
 
       await updateProject(projectId, {
         totalPages: sitemap.pages.length,
@@ -191,13 +232,11 @@ export const generateAppAction = inngest.createFunction(
     }
 
     await step.run("finish", async () => {
-      const result = await generateText({
-        model: openRouterModel,
-        output: Output.object({ schema: SuggestionsSchema }),
-        prompt: `App: "${prompt}". Give 3-5 short follow-up design prompts a user might want next. Under 45 chars each`,
-      })
-
-      const { suggestions } = result.output as z.infer<typeof SuggestionsSchema>
+      const { suggestions } = await generateJsonObject(
+        "You suggest useful next design tasks for an app builder.",
+        `For the app "${prompt}", return {"suggestions":["...","...","..."]} with 3 to 5 short follow-up design prompts. Keep each under 45 characters.`,
+        SuggestionsSchema
+      )
 
       await updateProject(projectId, {
         status: "COMPLETED",
