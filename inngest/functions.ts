@@ -12,7 +12,10 @@ const PageSchema = z.object({
       name: z.string(),
       path: z.string(),
       description: z.string(),
-      type: z.enum(["dashboard", "landing", "ecommerce", "form", "settings"]),
+      // Page.type is stored as a plain string in Prisma and is descriptive
+      // metadata only. Keep validation flexible so new screen categories from
+      // different free models do not abort the entire generation.
+      type: z.string().trim().min(1).transform((value) => value.toLowerCase()),
     })
   ),
 })
@@ -113,7 +116,7 @@ export const generateAppAction = inngest.createFunction(
         model: openRouterModel,
         output: Output.object({ schema: PageSchema }),
         system:
-          "Design a comprehensive app sitemap. Always start with a Design System page.",
+          "Design a comprehensive app sitemap. Always start with a Design System page. Use concise screen categories such as dashboard, landing, ecommerce, form, settings, editor, or library.",
         prompt: `Sitemap for ${prompt}. Include 4 pages total. First page must be name="Design System", path"/design-system", type="dashboard"`,
       })
 
