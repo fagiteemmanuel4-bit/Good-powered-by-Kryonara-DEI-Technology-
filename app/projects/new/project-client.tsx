@@ -39,6 +39,7 @@ export default function ProjectClient({ grouped }: ProjectProps) {
   const router = useRouter()
   const [prompt, setPrompt] = useState("")
   const [isLoading, setIsLoading] = useState(false)
+  const [generationError, setGenerationError] = useState<string | null>(null)
   const [mode, setMode] = useState<"mobile" | "web">("mobile")
   const [search, setSearch] = useState("")
 
@@ -53,6 +54,7 @@ export default function ProjectClient({ grouped }: ProjectProps) {
     if (!text.trim() || isLoading) return
 
     setIsLoading(true)
+    setGenerationError(null)
 
     try {
       const res = await fetch("/api/projects/generate", {
@@ -60,12 +62,15 @@ export default function ProjectClient({ grouped }: ProjectProps) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ prompt: text, type: mode.toUpperCase() }),
       })
+      const payload = await res.json().catch(() => ({}))
 
-      const { project } = await res.json()
+      if (!res.ok) throw new Error(payload.error || `Request failed (${res.status})`)
+      if (!payload.project?.id) throw new Error("Goo did not return a project ID. Please try again.")
 
-      router.push(`/projects/${project.id}`)
+      router.push(`/projects/${payload.project.id}`)
     } catch (e) {
-      console.error(e)
+      console.error("Goo generation request failed:", e)
+      setGenerationError(e instanceof Error ? e.message : "Something went wrong. Please try again.")
     } finally {
       setIsLoading(false)
     }
@@ -174,6 +179,11 @@ export default function ProjectClient({ grouped }: ProjectProps) {
                   {isLoading ? <LoaderCircle className="h-3 w-3 animate-spin" /> : <ArrowUp className="h-3 w-3" />}
                 </button>
               </div>
+              {generationError && (
+                <p role="alert" className="border-t border-red-100 bg-red-50 px-4 py-3 text-xs text-red-700">
+                  {generationError}
+                </p>
+              )}
             </div>
           </div>
         </main>
