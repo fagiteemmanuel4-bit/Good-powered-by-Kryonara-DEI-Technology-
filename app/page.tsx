@@ -31,12 +31,21 @@ export default function Page() {
           <a href="/" aria-label="Goo home" className="text-3xl font-black tracking-tight text-zinc-950">
             goo<span className="text-orange-600">.</span>
           </a>
-          <Button
-            onClick={() => router.push("/auth/sign-in")}
-            className="h-10 bg-orange-600"
-          >
-            Sign in
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button
+              onClick={() => router.push("/auth/sign-in")}
+              variant="outline"
+              className="h-10 border-zinc-300 bg-white text-zinc-900"
+            >
+              Sign in
+            </Button>
+            <Button
+              onClick={() => router.push("/auth/sign-up")}
+              className="h-10 bg-orange-600"
+            >
+              Create account
+            </Button>
+          </div>
         </header>
 
         <main className="flex flex-1 flex-col items-center justify-center overflow-y-auto px-8 pb-12">
