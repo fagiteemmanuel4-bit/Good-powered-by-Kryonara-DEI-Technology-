@@ -1,3 +1,4 @@
+import { authSession } from "@/lib/auth-utils"
 import { db } from "@/lib/db"
 import { NextResponse } from "next/server"
 
@@ -5,10 +6,14 @@ export async function GET(
   req: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const { id } = await params
+  const session = await authSession()
+  if (!session) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+  }
 
-  const project = await db.project.findUnique({
-    where: { id },
+  const { id } = await params
+  const project = await db.project.findFirst({
+    where: { id, userId: session.user.id },
   })
 
   if (!project) {

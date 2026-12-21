@@ -3,7 +3,7 @@ import { Prisma } from "@/generated/prisma/client"
 import { inngest } from "./client"
 import { db } from "@/lib/db"
 import { streamText, generateText, Output } from "ai"
-import { googleModel } from "@/lib/ai"
+import { openRouterModel } from "@/lib/ai"
 import { z } from "zod"
 
 const PageSchema = z.object({
@@ -48,7 +48,7 @@ export const generateAppAction = inngest.createFunction(
       })
 
       const { fullStream } = streamText({
-        model: googleModel,
+        model: openRouterModel,
         system:
           "Your are a friendly AI designer. In 2-3 sentences explain how you will build this app, mentioning the design system and key screens. Then list each screen as a short bullet. Be concise",
         prompt: `Plan the design for ${prompt}`,
@@ -78,7 +78,7 @@ export const generateAppAction = inngest.createFunction(
       })
 
       const result = await generateText({
-        model: googleModel,
+        model: openRouterModel,
         output: Output.object({ schema: PageSchema }),
         system:
           "Design a comprehensive app sitemap. Always start with a Design System page.",
@@ -127,7 +127,7 @@ export const generateAppAction = inngest.createFunction(
         })
 
         const { text } = await generateText({
-          model: googleModel,
+          model: openRouterModel,
           system:
             "You are a Master Web Designer. Output ONLY raw inner HTML for the <body> tag. Use Tailwind via CDN. NO markdown, no code fences, no DOCTYPE.",
           prompt: `Build a pixel-perfect "${page.name}" screen. 
@@ -157,7 +157,7 @@ export const generateAppAction = inngest.createFunction(
 
     await step.run("finish", async () => {
       const result = await generateText({
-        model: googleModel,
+        model: openRouterModel,
         output: Output.object({ schema: SuggestionsSchema }),
         prompt: `App: "${prompt}". Give 3-5 short follow-up design prompts a user might want next. Under 45 chars each`,
       })
@@ -199,7 +199,7 @@ export const generatePageAction = inngest.createFunction(
       })
 
       const { fullStream } = streamText({
-        model: googleModel,
+        model: openRouterModel,
         system:
           "You are a friendly dedsigner. In 1-2 sentences describe how you will build this screen to match the existing app design. Be specific.",
         prompt: `Plan a new screen: "${prompt}" for an app about: ${project?.prompt ?? ""}`,
@@ -226,7 +226,7 @@ export const generatePageAction = inngest.createFunction(
       const styleRef = project?.pages[0]?.code?.slice(0, 600) ?? ""
 
       const { text } = await generateText({
-        model: googleModel,
+        model: openRouterModel,
         system: `You are a Master ${type === "WEB" ? "Web" : "Mobile App"} Designer. Output ONLY raw inner HTML for the <body> tag. Use Tailwind via CDN. NO markdown, no code fences, no DOCTYPE.`,
         prompt: `Build a pixel-perfect "${prompt}" screen
         App context: ${project?.prompt ?? prompt}

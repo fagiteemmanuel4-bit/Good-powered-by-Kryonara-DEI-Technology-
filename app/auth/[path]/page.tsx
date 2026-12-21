@@ -17,6 +17,9 @@ export default async function AuthPage({
   return (
     <main className="container flex grow flex-col items-center justify-center self-center p-4 md:p-6">
       <AuthView path={path} className="border-none shadow-2xl" />
+      <p className="mt-5 text-center text-xs text-muted-foreground">
+        GitHub sign-in — Coming Soon
+      </p>
     </main>
   )
 }
