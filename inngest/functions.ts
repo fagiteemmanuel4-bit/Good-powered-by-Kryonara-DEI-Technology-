@@ -146,7 +146,7 @@ export const generateAppAction = inngest.createFunction(
         throw new Error("The AI model returned an empty sitemap. Please retry generation.")
       }
 
-      const pages = rawPages.map((page, index) => ({
+      const pages = rawPages.map((page: { name: string; path: string; description?: string; type: string }, index: number) => ({
         ...page,
         description:
           page.description?.trim() ||
