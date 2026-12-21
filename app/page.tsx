@@ -1,5 +1,6 @@
 "use client"
 
+import GooBrand from "@/components/goo-brand"
 import { Button } from "@/components/ui/button"
 import { Smartphone, Monitor, ArrowUp } from "lucide-react"
 import { useRouter } from "next/navigation"
@@ -28,21 +29,12 @@ export default function Page() {
         }}
       >
         <header className="flex items-center justify-between bg-transparent px-6 py-3">
-          <a href="/" aria-label="Goo home" className="text-3xl font-black tracking-tight text-zinc-950">
-            goo<span className="text-orange-600">.</span>
-          </a>
+          <GooBrand />
           <div className="flex items-center gap-2">
-            <Button
-              onClick={() => router.push("/auth/sign-in")}
-              variant="outline"
-              className="h-10 border-zinc-300 bg-white text-zinc-900"
-            >
+            <Button onClick={() => router.push("/auth/sign-in")} variant="outline" className="h-10 border-zinc-300 bg-white text-zinc-900">
               Sign in
             </Button>
-            <Button
-              onClick={() => router.push("/auth/sign-up")}
-              className="h-10 bg-orange-600"
-            >
+            <Button onClick={() => router.push("/auth/sign-up")} className="h-10 bg-orange-600">
               Create account
             </Button>
           </div>
