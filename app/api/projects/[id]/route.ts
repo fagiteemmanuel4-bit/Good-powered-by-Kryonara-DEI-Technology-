@@ -6,10 +6,8 @@ export async function GET(
   req: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  let session
-  try {
-    session = await authSession()
-  } catch {
+  const session = await authSession()
+  if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   }
 
