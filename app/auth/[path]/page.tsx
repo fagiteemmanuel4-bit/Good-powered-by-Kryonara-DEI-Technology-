@@ -20,7 +20,7 @@ function ComingSoonSocialOptions() {
           <span className="text-base font-bold text-[#4285F4]" aria-hidden="true">G</span>
           <span>Google</span>
           <span className="rounded-full bg-muted px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-muted-foreground">
-            Soon
+            Coming soon
           </span>
         </button>
         <button
@@ -38,7 +38,7 @@ function ComingSoonSocialOptions() {
           </svg>
           <span>GitHub</span>
           <span className="rounded-full bg-muted px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-muted-foreground">
-            Soon
+            Coming soon
           </span>
         </button>
       </div>
