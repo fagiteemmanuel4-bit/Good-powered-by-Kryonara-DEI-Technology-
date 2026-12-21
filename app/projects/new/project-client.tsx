@@ -1,6 +1,7 @@
 "use client"
 
 import { UserButton } from "@daveyplate/better-auth-ui"
+import GooBrand from "@/components/goo-brand"
 import {
   ArrowUp,
   Calendar,
@@ -98,26 +99,17 @@ export default function ProjectClient({ grouped }: ProjectProps) {
             {filtered ? (
               <div className="space-y-1">
                 {filtered.map((project) => (
-                  <ProjectRow
-                    key={project.id}
-                    project={project}
-                    router={router}
-                  />
+                  <ProjectRow key={project.id} project={project} router={router} />
                 ))}
-
                 {filtered.length === 0 && (
-                  <p className="py-4 text-center text-xs text-zinc-400">
-                    No projects found
-                  </p>
+                  <p className="py-4 text-center text-xs text-zinc-400">No projects found</p>
                 )}
               </div>
             ) : (
               Object.entries(grouped).map(([label, projects]) =>
                 projects.length === 0 ? null : (
                   <div key={label}>
-                    <p className="mb-2 px-1 text-xs font-semibold text-zinc-400">
-                      {label}
-                    </p>
+                    <p className="mb-2 px-1 text-xs font-semibold text-zinc-400">{label}</p>
                     <div className="space-y-0.5">
                       {projects.map((p) => (
                         <ProjectRow key={p.id} project={p} router={router} />
@@ -134,18 +126,12 @@ export default function ProjectClient({ grouped }: ProjectProps) {
       <div
         className="relative flex flex-1 flex-col overflow-hidden bg-[#f0f0f0]"
         style={{
-          backgroundImage:
-            "radial-gradient(circle, #c8c8c8 1px, transparent 1px)",
+          backgroundImage: "radial-gradient(circle, #c8c8c8 1px, transparent 1px)",
           backgroundSize: "24px 24px",
         }}
       >
         <header className="flex items-center justify-between bg-transparent px-6 py-3">
-          <div className="flex items-center gap-2">
-            <span className="text-xl font-bold tracking-tight text-zinc-900">
-              Goo
-            </span>
-          </div>
-
+          <GooBrand className="text-xl font-black tracking-tight text-zinc-950" />
           <div className="flex items-center gap-1">
             <UserButton className="h-9 cursor-pointer" size="icon" />
           </div>
@@ -153,51 +139,40 @@ export default function ProjectClient({ grouped }: ProjectProps) {
 
         <main className="flex flex-1 flex-col items-center justify-center overflow-y-auto px-8 pb-12">
           <div className="w-full max-w-155 space-y-6">
-            <h1 className="text-[55px] leading-[1.05] font-bold tracking-tight text-zinc-900">
-              Welcome to Goo
-            </h1>
-
+            <h1 className="text-[55px] leading-[1.05] font-bold tracking-tight text-zinc-900">Welcome to Goo</h1>
             <div className="overflow-hidden rounded-2xl border border-zinc-200 bg-white/90 shadow-sm backdrop-blur-sm">
               <textarea
                 value={prompt}
                 onChange={(e) => setPrompt(e.target.value)}
                 onKeyDown={handleKeyDown}
-                placeholder={
-                  mode === "mobile" ? "Design a mobile app" : "Design a web app"
-                }
+                placeholder={mode === "mobile" ? "Design a mobile app" : "Design a web app"}
                 disabled={isLoading}
                 rows={4}
                 className="w-full resize-none bg-transparent px-5 pt-4 pb-2 text-sm leading-relaxed text-zinc-800 placeholder:text-zinc-400 focus:outline-none disabled:opacity-50"
               />
-
               <div className="flex items-center justify-between px-4 pt-1 pb-3">
                 <div className="flex items-center gap-1">
                   <button
-                    className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition-all ${mode === "mobile" ? "bg-zinc-100 text-zinc-800" : "text-zinc-400 hover:text-zinc-600"} `}
+                    className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition-all ${mode === "mobile" ? "bg-zinc-100 text-zinc-800" : "text-zinc-400 hover:text-zinc-600"}`}
                     onClick={() => setMode("mobile")}
                   >
                     <Smartphone className="h-4 w-4" /> Mobile
                   </button>
                   <button
-                    className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition-all ${mode === "web" ? "bg-zinc-100 text-zinc-800" : "text-zinc-400 hover:text-zinc-600"} `}
+                    className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition-all ${mode === "web" ? "bg-zinc-100 text-zinc-800" : "text-zinc-400 hover:text-zinc-600"}`}
                     onClick={() => setMode("web")}
                   >
                     <Monitor className="h-4 w-4" /> Web
                   </button>
                 </div>
-
-                <div className="flex items-center gap-2">
-                  <button
-                    onClick={() => handleGenerate()}
-                    className="flex h-7 w-7 items-center justify-center rounded-full bg-zinc-900 text-white transition-all hover:bg-zinc-600 disabled:bg-zinc-200 disabled:text-zinc-400"
-                  >
-                    {isLoading ? (
-                      <LoaderCircle className="h-3 w-3 animate-spin" />
-                    ) : (
-                      <ArrowUp className="h-3 w-3" />
-                    )}
-                  </button>
-                </div>
+                <button
+                  onClick={() => handleGenerate()}
+                  disabled={isLoading || !prompt.trim()}
+                  aria-label="Generate design"
+                  className="flex h-7 w-7 items-center justify-center rounded-full bg-zinc-900 text-white transition-all hover:bg-zinc-600 disabled:bg-zinc-200 disabled:text-zinc-400"
+                >
+                  {isLoading ? <LoaderCircle className="h-3 w-3 animate-spin" /> : <ArrowUp className="h-3 w-3" />}
+                </button>
               </div>
             </div>
           </div>
@@ -213,29 +188,21 @@ const ProjectRow = ({
 }: {
   project: ProjectItem
   router: ReturnType<typeof useRouter>
-}) => {
-  return (
-    <button
-      onClick={() => router.push(`/projects/${project.id}`)}
-      className="group flex w-full items-center gap-3 rounded-xl p-2 text-left transition-all hover:bg-white/70"
-    >
-      <ProjectThum project={project} />
-
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-sm leading-tight font-medium text-zinc-800">
-          {project.name}
-        </p>
-
-        <div className="mt-0.5 flex items-center gap-1">
-          <Calendar className="h-3 w-3 text-zinc-400" />
-          <span className="text-xs text-zinc-400">
-            {formateDate(project.createdAt)}
-          </span>
-        </div>
+}) => (
+  <button
+    onClick={() => router.push(`/projects/${project.id}`)}
+    className="group flex w-full items-center gap-3 rounded-xl p-2 text-left transition-all hover:bg-white/70"
+  >
+    <ProjectThum project={project} />
+    <div className="min-w-0 flex-1">
+      <p className="truncate text-sm leading-tight font-medium text-zinc-800">{project.name}</p>
+      <div className="mt-0.5 flex items-center gap-1">
+        <Calendar className="h-3 w-3 text-zinc-400" />
+        <span className="text-xs text-zinc-400">{formateDate(project.createdAt)}</span>
       </div>
-    </button>
-  )
-}
+    </div>
+  </button>
+)
 
 const ProjectThum = ({ project }: { project: ProjectItem }) => {
   const colors = [
@@ -247,14 +214,10 @@ const ProjectThum = ({ project }: { project: ProjectItem }) => {
     "from-slate-600 to-slate-800",
   ]
 
-  const index =
-    project.name.split("").reduce((a, c) => a + c.charCodeAt(0), 0) %
-    colors.length
+  const index = project.name.split("").reduce((a, c) => a + c.charCodeAt(0), 0) % colors.length
 
   return (
-    <div
-      className={`h-9 w-9 rounded-lg bg-linear-to-br ${colors[index]} flex shrink-0 items-center justify-center overflow-hidden`}
-    >
+    <div className={`h-9 w-9 rounded-lg bg-linear-to-br ${colors[index]} flex shrink-0 items-center justify-center overflow-hidden`}>
       {project.pages[0]?.code ? (
         <div className="pointer-events-none h-full w-full origin-top-left scale-[0.08]" />
       ) : (
