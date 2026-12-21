@@ -142,7 +142,7 @@ export default function ProjectClient({ grouped }: ProjectProps) {
         <header className="flex items-center justify-between bg-transparent px-6 py-3">
           <div className="flex items-center gap-2">
             <span className="text-xl font-bold tracking-tight text-zinc-900">
-              Stick
+              Goo
             </span>
           </div>
 
@@ -154,7 +154,7 @@ export default function ProjectClient({ grouped }: ProjectProps) {
         <main className="flex flex-1 flex-col items-center justify-center overflow-y-auto px-8 pb-12">
           <div className="w-full max-w-155 space-y-6">
             <h1 className="text-[55px] leading-[1.05] font-bold tracking-tight text-zinc-900">
-              Welcome to Stick
+              Welcome to Goo
             </h1>
 
             <div className="overflow-hidden rounded-2xl border border-zinc-200 bg-white/90 shadow-sm backdrop-blur-sm">

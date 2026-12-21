@@ -1,4 +1,4 @@
-# Stick
+# Goo
 
 **An open-source AI design agent that turns a single prompt into a complete, multi-screen app design.**
 
@@ -10,7 +10,7 @@ A pixel-perfect clone of Google Stitch, built with Next.js 16, the Vercel AI SDK
 
 ## Overview
 
-Stick is an AI-powered design tool that lets you describe an entire app in plain English and watch it design every screen for you in real time. Type "a fitness tracker dashboard" and within seconds you'll have a complete design system, dashboard, profile screen, and more — all rendered live on an infinite canvas.
+Goo is an AI-powered design tool that lets you describe an entire app in plain English and watch it design every screen for you in real time. Type "a fitness tracker dashboard" and within seconds you'll have a complete design system, dashboard, profile screen, and more — all rendered live on an infinite canvas.
 
 This repo is the full implementation accompanying the [YouTube build series](https://www.youtube.com/watch?v=G_99ZxDhVvo). Every line of code, every architectural decision, and every gotcha is explained across the videos.
 

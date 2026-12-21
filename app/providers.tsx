@@ -19,9 +19,7 @@ export function Providers({ children }: { children: ReactNode }) {
         router.refresh()
       }}
       Link={Link}
-      social={{
-        providers: ["github", "google"],
-      }}
+      social={{ providers: [] }}
     >
       {children}
     </AuthUIProvider>
