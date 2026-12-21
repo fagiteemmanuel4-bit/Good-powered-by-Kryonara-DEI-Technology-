@@ -4,6 +4,8 @@ import { db } from "@/lib/db"
 import { NextResponse } from "next/server"
 
 export async function POST(req: Request) {
+  let createdProjectId: string | null = null
+
   try {
     const session = await authSession()
     if (!session) {
@@ -28,6 +30,8 @@ export async function POST(req: Request) {
       },
     })
 
+    createdProjectId = project.id
+
     await inngest.send({
       name: "app/generate.requested",
       data: { projectId: project.id, prompt, type },
@@ -36,6 +40,20 @@ export async function POST(req: Request) {
     return NextResponse.json({ project }, { status: 201 })
   } catch (error) {
     console.error("Project generation request failed:", error)
+    if (createdProjectId) {
+      try {
+        await db.project.update({
+          where: { id: createdProjectId },
+          data: {
+            status: "FAILED",
+            currentStep: null,
+            agentMessage: "Goo could not start the AI generation worker. Please try again. If this keeps happening, reconnect the background worker.",
+          },
+        })
+      } catch (updateError) {
+        console.error("Could not mark failed project:", updateError)
+      }
+    }
     return NextResponse.json(
       { error: "Unable to start project generation" },
       { status: 500 }
