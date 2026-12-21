@@ -6,4 +6,10 @@ const openRouter = createOpenAICompatible({
   apiKey: process.env.OPENROUTER_API_KEY,
 })
 
-export const openRouterModel = openRouter.chatModel("z-ai/glm-5.3:free")
+// Use OpenRouter's free-model router by default. It selects an available
+// free model instead of pinning every generation to one overloaded provider.
+// An explicit OPENROUTER_MODEL can be set in Vercel when a different model
+// is intentionally configured.
+const modelId = process.env.OPENROUTER_MODEL?.trim() || "openrouter/free"
+
+export const openRouterModel = openRouter.chatModel(modelId)
