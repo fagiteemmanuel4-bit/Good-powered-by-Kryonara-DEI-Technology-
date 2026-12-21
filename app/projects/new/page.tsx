@@ -33,7 +33,7 @@ const groupProjects = (projects: Awaited<ReturnType<typeof fetchProjects>>) => {
     else if (d >= lastWeekStart) groups["Last week"].push(p)
     else if (d >= lastMonthStart) groups["Last month"].push(p)
     else if (d >= lastYearStart) groups["Last year"].push(p)
-    else groups["Example"].push(p)
+    else groups["Examples"].push(p)
   }
 
   return groups
@@ -43,12 +43,12 @@ const fetchProjects = async () => {
   const session = await authSession()
 
   if (!session?.user?.id) {
-    redirect("/auth/signin")
+    redirect("/auth/sign-in")
   }
 
   try {
     return await db.project.findMany({
-      where: { userId: session?.user.id },
+      where: { userId: session.user.id },
       orderBy: { createdAt: "desc" },
       take: 50,
       include: { pages: { take: 1 } },
