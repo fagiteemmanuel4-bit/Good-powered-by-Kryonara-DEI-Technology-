@@ -2,7 +2,7 @@
 import { Prisma } from "@/generated/prisma/client"
 import { inngest } from "./client"
 import { db } from "@/lib/db"
-import { streamText, generateText, Output } from "ai"
+import { streamText, generateText } from "ai"
 import { openRouterModel } from "@/lib/ai"
 import { z } from "zod"
 
@@ -30,6 +30,19 @@ const PageSchema = z.object({
 const SuggestionsSchema = z.object({
   suggestions: z.array(z.string()).min(3).max(5),
 })
+
+const parseModelJson = (text: string) => {
+  const cleaned = text
+    .replace(/^\`\`\`(?:json)?\\s*/i, "")
+    .replace(/\\s*\`\`\`$/i, "")
+    .trim()
+  const start = cleaned.indexOf("{")
+  const end = cleaned.lastIndexOf("}")
+  if (start < 0 || end <= start) {
+    throw new Error("The AI returned invalid JSON. Please try generation again.")
+  }
+  return JSON.parse(cleaned.slice(start, end + 1))
+}
 
 type ProjectData = Prisma.ProjectUpdateInput & {
   agentMessage?: string | null
@@ -121,13 +134,12 @@ export const generateAppAction = inngest.createFunction(
 
       const result = await generateText({
         model: openRouterModel,
-        output: Output.object({ schema: PageSchema }),
         system:
-          "Design a comprehensive app sitemap. Always start with a Design System page. Use concise screen categories such as dashboard, landing, ecommerce, form, settings, editor, or library.",
-        prompt: `Sitemap for ${prompt}. Include 4 pages total. First page must be name="Design System", path"/design-system", type="dashboard"`,
+          'Return ONLY valid JSON with a "pages" array. Each page must have string fields "name", "path", "description", and "type". Always start with a Design System page. Do not use markdown or code fences.',
+        prompt: `Create a sitemap for: ${prompt}. Include exactly 4 pages total. First page must be name="Design System", path="/design-system", type="dashboard". Return JSON only.`,
       })
 
-      const rawSitemap = result.output
+      const rawSitemap = parseModelJson(result.text)
       const rawPages = rawSitemap.pages ?? rawSitemap.sitemap
 
       if (!rawPages?.length) {
@@ -214,11 +226,12 @@ export const generateAppAction = inngest.createFunction(
     await step.run("finish", async () => {
       const result = await generateText({
         model: openRouterModel,
-        output: Output.object({ schema: SuggestionsSchema }),
-        prompt: `App: "${prompt}". Give 3-5 short follow-up design prompts a user might want next. Under 45 chars each`,
+        system:
+          'Return ONLY valid JSON with a "suggestions" array containing 3 to 5 short strings. Do not use markdown or code fences.',
+        prompt: `App: "${prompt}". Give 3-5 short follow-up design prompts a user might want next. Under 45 chars each. Return JSON only.`,
       })
 
-      const { suggestions } = result.output as z.infer<typeof SuggestionsSchema>
+      const { suggestions } = SuggestionsSchema.parse(parseModelJson(result.text))
 
       await updateProject(projectId, {
         status: "COMPLETED",
