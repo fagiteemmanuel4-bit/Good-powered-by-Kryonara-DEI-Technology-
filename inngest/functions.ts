@@ -36,8 +36,40 @@ const updateProject = async (id: string, data: ProjectData) => {
   })
 }
 
+const markGenerationFailed = async (projectId: string, error: unknown, pageId?: string) => {
+  const detail = error instanceof Error ? error.message : String(error)
+  const isRateLimited = /429|rate.?limit/i.test(detail)
+
+  await db.project.update({
+    where: { id: projectId },
+    data: {
+      status: "FAILED",
+      currentStep: null,
+      agentMessage: isRateLimited
+        ? "The AI provider is temporarily rate-limited. Please try again later. If this continues, check your OpenRouter usage limits."
+        : "Goo couldn't finish generating this design. Please try again.",
+    },
+  })
+
+  if (pageId) {
+    await db.page.updateMany({
+      where: { id: pageId },
+      data: { generating: false },
+    })
+  }
+}
+
 export const generateAppAction = inngest.createFunction(
-  { id: "generate-web-app", triggers: { event: "app/generate.requested" } },
+  {
+    id: "generate-web-app",
+    triggers: { event: "app/generate.requested" },
+    onFailure: async ({ event, error }) => {
+      const projectId = event.data.event?.data?.projectId
+      if (typeof projectId === "string") {
+        await markGenerationFailed(projectId, error)
+      }
+    },
+  },
   async ({ event, step }) => {
     const { prompt, projectId } = event.data
 
@@ -181,6 +213,18 @@ export const generatePageAction = inngest.createFunction(
     id: "generate-single-page",
     retries: 1,
     triggers: { event: "app/add-page.requested" },
+    onFailure: async ({ event, error }) => {
+      const originalEvent = event.data.event?.data
+      const projectId = originalEvent?.projectId
+      const pageId = originalEvent?.pageId
+      if (typeof projectId === "string") {
+        await markGenerationFailed(
+          projectId,
+          error,
+          typeof pageId === "string" ? pageId : undefined
+        )
+      }
+    },
   },
   async ({ event, step }) => {
     const { projectId, pageId, prompt, type } = event.data

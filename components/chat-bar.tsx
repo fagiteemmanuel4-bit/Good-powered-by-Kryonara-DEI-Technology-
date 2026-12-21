@@ -18,6 +18,7 @@ export default function ChatBar({
 }: ChatBarProps) {
   const [prompt, setPrompt] = useState("")
   const [isLoading, setIsLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
 
   const handleSubmit = async (text = prompt) => {
     const trimmed = text.trim()
@@ -26,18 +27,21 @@ export default function ChatBar({
 
     try {
       setIsLoading(true)
+      setError(null)
 
-      onSubmit?.(trimmed)
-
-      await fetch(`/api/projects/${projectId}/page`, {
+      const response = await fetch(`/api/projects/${projectId}/page`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ prompt: trimmed }),
       })
+      const payload = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(payload.error || `Request failed (${response.status})`)
 
+      onSubmit?.(trimmed)
       setPrompt("")
     } catch (e) {
-      console.error({ e })
+      console.error("Goo page generation failed:", e)
+      setError(e instanceof Error ? e.message : "Unable to add this screen. Please try again.")
     } finally {
       setIsLoading(false)
     }
@@ -53,6 +57,7 @@ export default function ChatBar({
   return (
     <div className="max-w-[calc(100% - 300px)] absolute bottom-4 left-1/2 z-50 flex w-135 -translate-x-1/2 flex-col items-center gap-2">
       {tip && <p className="text-center text-[11px] text-zinc-400"> {tip} </p>}
+      {error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{error}</p>}
 
       {suggestions?.length > 0 && (
         <div className="flex flex-wrap justify-center gap-2">
