@@ -35,6 +35,7 @@ export default function AgentPanel({
 
   const isGenerating = status === "ANALYZING" || status === "GENERATING"
   const isComplete = status === "COMPLETED"
+  const isFailed = status === "FAILED"
 
   return (
     <div className="absolute top-14 left-3 z-40 w-58">
@@ -43,7 +44,9 @@ export default function AgentPanel({
         style={{
           background: isGenerating
             ? "linear-gradient(135deg, #6366f1 0%, #a885f7 50%, #3b82f6 100%"
-            : "#e4e4e7",
+            : isFailed
+              ? "#fecaca"
+              : "#e4e4e7",
         }}
       >
         <div className="overflow-hidden rounded-lg bg-white">
@@ -86,19 +89,23 @@ export default function AgentPanel({
                 </div>
               )}
 
-              {(currentStep || isComplete) && (
+              {(currentStep || isComplete || isFailed || isGenerating) && (
                 <div className="px-3 pt-1 pb-3">
                   <div className="flex items-center-safe gap-2">
                     {isComplete ? (
                       <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-500" />
+                    ) : isFailed ? (
+                      <span className="mt-0.5 h-4 w-4 shrink-0 text-center text-sm font-bold text-red-500">!</span>
                     ) : (
                       <Loader2 className="mt-0.5 h-4 w-4 shrink-0 animate-spin text-violet-500" />
                     )}
 
-                    <span className="text-[11px] leading-tight text-zinc-400 italic">
-                      {isComplete
-                        ? `Applying the design system to the screens (${donePages + 1}/${totalPages + 1})`
-                        : currentStep}
+                    <span className={`text-[11px] leading-tight italic ${isFailed ? "text-red-600" : "text-zinc-400"}`}>
+                      {isFailed
+                        ? "Generation failed. Please try again."
+                        : isComplete
+                          ? `Design generated (${donePages}/${totalPages} screens)`
+                          : currentStep ?? "Waiting for the AI worker to start…"}
                     </span>
                   </div>
                 </div>
