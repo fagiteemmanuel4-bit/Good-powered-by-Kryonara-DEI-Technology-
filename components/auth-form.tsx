@@ -3,7 +3,7 @@
 import { authClient } from "@/lib/auth-client"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { FormEvent, useState } from "react"
+import { useState, type FormEvent } from "react"
 
 export default function AuthForm({ isSignUp }: { isSignUp: boolean }) {
   const router = useRouter()
