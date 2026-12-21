@@ -33,8 +33,8 @@ const SuggestionsSchema = z.object({
 
 const parseModelJson = (text: string) => {
   const cleaned = text
-    .replace(/^\`\`\`(?:json)?\\s*/i, "")
-    .replace(/\\s*\`\`\`$/i, "")
+    .replace(/^\`\`\`(?:json)?\s*/i, "")
+    .replace(/\s*\`\`\`$/i, "")
     .trim()
   const start = cleaned.indexOf("{")
   const end = cleaned.lastIndexOf("}")
