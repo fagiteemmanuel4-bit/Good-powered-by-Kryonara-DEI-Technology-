@@ -284,11 +284,26 @@ export const generateAppAction = inngest.createFunction(
             const review = await generateText({
               model: getAgentModel("reviewer"),
               abortSignal: AbortSignal.timeout(20_000),
-              system: "You are a strict UI quality reviewer. Return at most 3 concise, actionable issues. If the screen is good, return exactly PASS. Do not rewrite the HTML.",
+              system: "You are a strict UI quality reviewer. Return PASS if the screen is sound. Otherwise return up to 3 specific, high-impact fixes. Do not rewrite the HTML.",
               prompt: `Review this screen for visual hierarchy, responsive layout, accessibility and broken/inert interactions. App: ${prompt}. HTML: ${html.slice(0, 12000)}`,
             })
+            const critique = review.text.trim()
+            if (critique && !critique.toUpperCase().startsWith("PASS")) {
+              await updateProject(projectId, {
+                currentStep: `Builder AI applying reviewer feedback to ${page.name}`,
+                agentMessage: `Architect AI: design direction established.\nBuilder AI: ${page.name} generated.\nReviewer AI: ${critique}\nBuilder AI: applying the review.`,
+              })
+              const refinement = await generateText({
+                model: getAgentModel("builder"),
+                abortSignal: AbortSignal.timeout(25_000),
+                system: "You are a senior web designer. Return the complete corrected raw inner HTML only. Preserve the existing layout and improve only the review issues.",
+                prompt: `Improve this screen using the review below. App: ${prompt}. Review: ${critique}. Current HTML: ${html.slice(0, 18000)}`,
+              })
+              const refinedHtml = refinement.text.replace(/```html|```/g, "").trim()
+              if (refinedHtml.length >= 80) html = refinedHtml
+            }
             await updateProject(projectId, {
-              agentMessage: `Architect AI: design direction established.\nBuilder AI: ${page.name} generated.\nReviewer AI: ${review.text.trim()}`,
+              agentMessage: `Architect AI: design direction established.\nBuilder AI: ${page.name} generated.\nReviewer AI: ${critique}`,
             })
           }
 
