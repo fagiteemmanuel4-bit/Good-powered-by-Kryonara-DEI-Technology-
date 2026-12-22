@@ -3,7 +3,7 @@ import { Prisma } from "@/generated/prisma/client"
 import { inngest } from "./client"
 import { db } from "@/lib/db"
 import { streamText, generateText, Output } from "ai"
-import { openRouterModel } from "@/lib/ai"
+import { getAgentModel, openRouterModel } from "@/lib/ai"
 import { z } from "zod"
 
 const PageSchema = z.object({
@@ -101,6 +101,7 @@ export const generateAppAction = inngest.createFunction(
   },
   async ({ event, step }) => {
     const { prompt, projectId } = event.data
+    const agentCount = event.data.agentCount === 2 || event.data.agentCount === 3 ? event.data.agentCount : 1
 
     await step.run("stram-planning", async () => {
       await updateProject(projectId, {
@@ -109,8 +110,8 @@ export const generateAppAction = inngest.createFunction(
       })
 
       const { fullStream } = streamText({
-        model: openRouterModel,
-        abortSignal: AbortSignal.timeout(120_000),
+        model: getAgentModel("architect"),
+        abortSignal: AbortSignal.timeout(45_000),
         system:
           "Your are a friendly AI designer. In 2-3 sentences explain how you will build this app, mentioning the design system and key screens. Then list each screen as a short bullet. Be concise",
         prompt: `Plan the design for ${prompt}`,
@@ -144,8 +145,8 @@ export const generateAppAction = inngest.createFunction(
       let rawPages: z.infer<typeof PageSchema>["pages"] = undefined
       try {
         const result = await generateText({
-          model: openRouterModel,
-          abortSignal: AbortSignal.timeout(75_000),
+          model: getAgentModel("architect"),
+          abortSignal: AbortSignal.timeout(45_000),
           output: Output.object({ schema: PageSchema }),
           system:
             "Return a valid app sitemap. Always include a Design System page first. Use concise screen categories such as dashboard, landing, ecommerce, form, settings, editor, or library.",
@@ -239,21 +240,73 @@ export const generateAppAction = inngest.createFunction(
           })
           if (!projectPage) throw new Error(`Could not find page record for ${page.path}`)
 
-          const { text } = await generateText({
-            model: openRouterModel,
-            abortSignal: AbortSignal.timeout(100_000),
+          const result = streamText({
+            model: getAgentModel("builder"),
+            abortSignal: AbortSignal.timeout(60_000),
             system:
-              "You are a Master Web Designer. Output ONLY raw inner HTML for the <body> tag. Use Tailwind via CDN. NO markdown, no code fences, no DOCTYPE.",
+              "You are a Master Web Designer. Output ONLY raw inner HTML for the <body> tag. Use Tailwind via CDN. NO markdown, no code fences, no DOCTYPE. Start with the actual HTML immediately; do not explain your work.",
             prompt: `Build a polished, responsive "${page.name}" screen.
             App context: ${prompt}
             Screen purpose: ${page.description}
+            AI team size: ${agentCount}. The architect has already established the app direction. Build only this screen.
             Style: professional, cohesive design system, strong hierarchy, realistic data, accessible contrast, Tailwind only.`,
           })
 
-          const html = text.replace(/```html|```/g, "").trim()
+          let html = ""
+          let lastSavedLength = 0
+          for await (const delta of result.textStream) {
+            html += delta
+            if (html.length - lastSavedLength >= 1200) {
+              const partial = html.replace(/```html|```/g, "").trim()
+              if (partial.length >= 80) {
+                await db.page.update({
+                  where: { id: projectPage.id },
+                  data: { code: partial, generating: true },
+                })
+                lastSavedLength = html.length
+                await updateProject(projectId, {
+                  currentStep: `Drawing ${page.name} · ${Math.round(html.length / 1000)}k characters streamed`,
+                })
+              }
+            }
+          }
+
+          html = html.replace(/```html|```/g, "").trim()
           if (!html || html.length < 80) {
             throw new Error(`The model returned empty or incomplete HTML for ${page.name}`)
           }
+
+          if (agentCount === 3) {
+            await updateProject(projectId, {
+              currentStep: `Reviewer AI checking ${page.name}`,
+              agentMessage: `Builder AI completed ${page.name}. Reviewer AI is checking layout consistency, accessibility and missing interactions.`,
+            })
+            const review = await generateText({
+              model: getAgentModel("reviewer"),
+              abortSignal: AbortSignal.timeout(20_000),
+              system: "You are a strict UI quality reviewer. Return PASS if the screen is sound. Otherwise return up to 3 specific, high-impact fixes. Do not rewrite the HTML.",
+              prompt: `Review this screen for visual hierarchy, responsive layout, accessibility and broken/inert interactions. App: ${prompt}. HTML: ${html.slice(0, 12000)}`,
+            })
+            const critique = review.text.trim()
+            if (critique && !critique.toUpperCase().startsWith("PASS")) {
+              await updateProject(projectId, {
+                currentStep: `Builder AI applying reviewer feedback to ${page.name}`,
+                agentMessage: `Architect AI: design direction established.\nBuilder AI: ${page.name} generated.\nReviewer AI: ${critique}\nBuilder AI: applying the review.`,
+              })
+              const refinement = await generateText({
+                model: getAgentModel("builder"),
+                abortSignal: AbortSignal.timeout(25_000),
+                system: "You are a senior web designer. Return the complete corrected raw inner HTML only. Preserve the existing layout and improve only the review issues.",
+                prompt: `Improve this screen using the review below. App: ${prompt}. Review: ${critique}. Current HTML: ${html.slice(0, 18000)}`,
+              })
+              const refinedHtml = refinement.text.replace(/```html|```/g, "").trim()
+              if (refinedHtml.length >= 80) html = refinedHtml
+            }
+            await updateProject(projectId, {
+              agentMessage: `Architect AI: design direction established.\nBuilder AI: ${page.name} generated.\nReviewer AI: ${critique}`,
+            })
+          }
+
           return { html, pageId: projectPage.id }
         })
 

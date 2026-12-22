@@ -41,6 +41,7 @@ export default function ProjectClient({ grouped }: ProjectProps) {
   const [isLoading, setIsLoading] = useState(false)
   const [generationError, setGenerationError] = useState<string | null>(null)
   const [mode, setMode] = useState<"mobile" | "web">("mobile")
+  const [agentCount, setAgentCount] = useState<1 | 2 | 3>(1)
   const [search, setSearch] = useState("")
 
   const allProjects = Object.values(grouped).flat()
@@ -60,7 +61,7 @@ export default function ProjectClient({ grouped }: ProjectProps) {
       const res = await fetch("/api/projects/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ prompt: text, type: mode.toUpperCase() }),
+        body: JSON.stringify({ prompt: text, type: mode.toUpperCase(), agentCount }),
       })
       const payload = await res.json().catch(() => ({}))
 
@@ -156,6 +157,20 @@ export default function ProjectClient({ grouped }: ProjectProps) {
                 className="w-full resize-none bg-transparent px-5 pt-4 pb-2 text-sm leading-relaxed text-zinc-800 placeholder:text-zinc-400 focus:outline-none disabled:opacity-50"
               />
               <div className="flex items-center justify-between px-4 pt-1 pb-3">
+                <div className="flex items-center gap-1">
+                  <span className="mr-1 text-[11px] text-zinc-400">AI team</span>
+                  {[1, 2, 3].map((count) => (
+                    <button
+                      key={count}
+                      type="button"
+                      onClick={() => setAgentCount(count as 1 | 2 | 3)}
+                      aria-pressed={agentCount === count}
+                      className={`rounded-lg px-2 py-1 text-[11px] font-semibold transition ${agentCount === count ? "bg-zinc-900 text-white" : "text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700"}`}
+                    >
+                      {count} {count === 1 ? "AI" : "AIs"}
+                    </button>
+                  ))}
+                </div>
                 <div className="flex items-center gap-1">
                   <button
                     className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition-all ${mode === "mobile" ? "bg-zinc-100 text-zinc-800" : "text-zinc-400 hover:text-zinc-600"}`}

@@ -129,7 +129,7 @@ export default function ScreenFrame({
       )}
 
       <div className="relative w-full overflow-hidden rounded-sm">
-        {page.generating ? (
+        {page.generating && !page.code ? (
           <div
             className="mx-px flex h-full w-full animate-pulse flex-col gap-3 rounded-sm bg-black/50 p-10"
             style={{ width: size.width, height: size.height }}

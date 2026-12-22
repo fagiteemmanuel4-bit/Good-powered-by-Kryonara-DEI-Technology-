@@ -12,9 +12,10 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
     }
 
-    const body = (await req.json()) as { prompt?: string; type?: "WEB" | "MOBILE" }
+    const body = (await req.json()) as { prompt?: string; type?: "WEB" | "MOBILE"; agentCount?: number }
     const prompt = body.prompt?.trim()
     const type = body.type === "WEB" ? "WEB" : "MOBILE"
+    const agentCount = body.agentCount === 2 || body.agentCount === 3 ? body.agentCount : 1
 
     if (!prompt) {
       return NextResponse.json({ error: "Prompt is required" }, { status: 400 })
@@ -43,7 +44,7 @@ export async function POST(req: Request) {
 
     await inngest.send({
       name: "app/generate.requested",
-      data: { projectId: project.id, prompt, type },
+      data: { projectId: project.id, prompt, type, agentCount },
     })
 
     return NextResponse.json({ project }, { status: 201 })
