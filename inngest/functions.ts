@@ -103,7 +103,7 @@ export const generateAppAction = inngest.createFunction(
     const { prompt, projectId } = event.data
     const agentCount = event.data.agentCount === 2 || event.data.agentCount === 3 ? event.data.agentCount : 1
 
-    await step.run("stram-planning", async () => {
+    const architectureBrief = await step.run("stram-planning", async () => {
       await updateProject(projectId, {
         status: "ANALYZING",
         currentStep: "Planning your app",
@@ -132,6 +132,7 @@ export const generateAppAction = inngest.createFunction(
       }
 
       await updateProject(projectId, { agentMessage: accumulated })
+      return accumulated
     })
 
     const schema = await step.run("generate-schema", async () => {
@@ -248,6 +249,7 @@ export const generateAppAction = inngest.createFunction(
             prompt: `Build a polished, responsive "${page.name}" screen.
             App context: ${prompt}
             Screen purpose: ${page.description}
+            Architect handoff: ${architectureBrief || "Use the app prompt and sitemap as the design direction."}
             AI team size: ${agentCount}. The architect has already established the app direction. Build only this screen.
             Style: professional, cohesive design system, strong hierarchy, realistic data, accessible contrast, Tailwind only.`,
           })
