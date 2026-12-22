@@ -27,10 +27,6 @@ const PageSchema = z.object({
   ).optional(),
 })
 
-const SuggestionsSchema = z.object({
-  suggestions: z.array(z.string()).min(3).max(5),
-})
-
 type ProjectData = Prisma.ProjectUpdateInput & {
   agentMessage?: string | null
   currentStep?: string | null
@@ -212,13 +208,16 @@ export const generateAppAction = inngest.createFunction(
     }
 
     await step.run("finish", async () => {
-      const result = await generateText({
-        model: openRouterModel,
-        output: Output.object({ schema: SuggestionsSchema }),
-        prompt: `App: "${prompt}". Give 3-5 short follow-up design prompts a user might want next. Under 45 chars each`,
-      })
-
-      const { suggestions } = result.output as z.infer<typeof SuggestionsSchema>
+      // Suggestions are optional polish, not part of the generated app.
+      // Free models frequently return a different JSON shape (for example
+      // "prompts" instead of "suggestions"), which previously kept completed
+      // page generation stuck in retries. Finalize deterministically.
+      const suggestions = [
+        "Add more screens to this app",
+        "Refine the visual style",
+        "Make the layout responsive",
+        "Improve navigation and interactions",
+      ]
 
       await updateProject(projectId, {
         status: "COMPLETED",
