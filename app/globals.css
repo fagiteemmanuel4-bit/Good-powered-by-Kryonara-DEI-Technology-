@@ -128,3 +128,16 @@
     @apply font-sans;
   }
 }
+
+
+@keyframes goo-cursor-draw {
+  0% { transform: translate(0, 0) rotate(-8deg); }
+  22% { transform: translate(110px, 35px) rotate(2deg); }
+  48% { transform: translate(190px, 115px) rotate(-4deg); }
+  72% { transform: translate(75px, 185px) rotate(3deg); }
+  100% { transform: translate(0, 0) rotate(-8deg); }
+}
+
+.goo-live-cursor {
+  animation: goo-cursor-draw 8s ease-in-out infinite;
+}
