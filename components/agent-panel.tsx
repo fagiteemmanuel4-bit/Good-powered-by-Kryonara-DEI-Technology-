@@ -1,6 +1,6 @@
 "use client"
 
-import { CheckCircle2, ChevronDown, Loader2 } from "lucide-react"
+import { CheckCircle2, ChevronDown, ChevronRight, Loader2, PanelLeftClose } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 
 interface AgentPanelProps {
@@ -22,6 +22,7 @@ export default function AgentPanel({
 }: AgentPanelProps) {
   const textRef = useRef<HTMLDivElement>(null)
   const [isOpen, setIsOpen] = useState(true)
+  const [isCollapsed, setIsCollapsed] = useState(false)
 
   useEffect(() => {
     if (textRef.current && isOpen) {
@@ -38,7 +39,20 @@ export default function AgentPanel({
   const isFailed = status === "FAILED"
 
   return (
-    <div className="absolute top-14 left-3 z-40 w-58">
+    <div className={`absolute top-14 left-3 z-40 ${isCollapsed ? "w-auto" : "w-58"}`}>
+      {isCollapsed ? (
+        <button
+          type="button"
+          onClick={() => setIsCollapsed(false)}
+          aria-label="Expand AI activity sidebar"
+          title="Expand AI activity"
+          className="flex items-center gap-2 rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-medium text-zinc-700 shadow-lg transition hover:bg-zinc-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
+        >
+          <span className={`h-2 w-2 rounded-full ${isGenerating ? "animate-pulse bg-violet-500" : isFailed ? "bg-red-500" : "bg-emerald-500"}`} />
+          <span>AI activity</span>
+          <ChevronRight className="h-3.5 w-3.5 text-zinc-400" />
+        </button>
+      ) : (
       <div
         className="rounded-2xl p-[1.5px]"
         style={{
@@ -50,7 +64,8 @@ export default function AgentPanel({
         }}
       >
         <div className="overflow-hidden rounded-lg bg-white">
-          <div className="flex items-center gap-1 px-3 pt-3 pb-2">
+          <div className="flex items-center justify-between px-3 pt-3 pb-2">
+            <div className="flex items-center gap-1">
             {Array.from({ length: 3 })
               .fill(0)
               .map((_, index) => (
@@ -59,6 +74,16 @@ export default function AgentPanel({
                   className="h-1.5 w-1.5 rounded-full bg-zinc-300"
                 />
               ))}
+            </div>
+            <button
+              type="button"
+              onClick={() => setIsCollapsed(true)}
+              aria-label="Collapse AI activity sidebar"
+              title="Collapse sidebar"
+              className="rounded-md p-1 text-zinc-400 transition hover:bg-zinc-100 hover:text-zinc-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
+            >
+              <PanelLeftClose className="h-3.5 w-3.5" />
+            </button>
           </div>
 
           <button
@@ -114,6 +139,7 @@ export default function AgentPanel({
           )}
         </div>
       </div>
+      )}
     </div>
   )
 }
