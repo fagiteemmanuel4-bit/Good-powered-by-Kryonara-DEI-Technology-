@@ -1,10 +1,11 @@
 "use client"
 
-import { Smartphone, Monitor, LoaderCircle, ArrowUp } from "lucide-react"
+import { LoaderCircle, ArrowUp } from "lucide-react"
 import { useState } from "react"
 
 interface ChatBarProps {
   projectId: string
+  status?: string
   suggestions?: string[]
   onSubmit?: (prompt: string) => void
   tip?: string
@@ -12,6 +13,7 @@ interface ChatBarProps {
 
 export default function ChatBar({
   projectId,
+  status,
   suggestions = [],
   onSubmit,
   tip,
@@ -19,11 +21,12 @@ export default function ChatBar({
   const [prompt, setPrompt] = useState("")
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const isGenerating = status === "ANALYZING" || status === "GENERATING"
 
   const handleSubmit = async (text = prompt) => {
     const trimmed = text.trim()
 
-    if (!trimmed || isLoading) return
+    if (!trimmed || isLoading || isGenerating) return
 
     try {
       setIsLoading(true)
@@ -65,7 +68,7 @@ export default function ChatBar({
             <button
               key={i}
               className="flex items-center gap-1.5 rounded-full border border-zinc-200 bg-white/90 px-3 py-1.5 text-xs text-zinc-600 shadow-sm transition-all hover:bg-white"
-              onClick={() => {}}
+              onClick={() => handleSubmit(s)}
             >
               {s}
 
@@ -83,7 +86,7 @@ export default function ChatBar({
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
             onKeyDown={handleKeyDown}
-            disabled={isLoading}
+            disabled={isLoading || isGenerating}
             rows={4}
             className="w-full resize-none bg-transparent px-5 pt-4 pb-2 text-sm leading-relaxed text-zinc-800 placeholder:text-zinc-400 focus:outline-none disabled:opacity-50"
             style={{ maxHeight: "100px" }}
@@ -93,6 +96,7 @@ export default function ChatBar({
           <div className="flex items-center gap-2">
             <button
               onClick={() => handleSubmit()}
+              disabled={isLoading || isGenerating || !prompt.trim()}
               className="flex h-7 w-7 items-center justify-center rounded-full bg-zinc-900 text-white transition-all hover:bg-zinc-600 disabled:bg-zinc-200 disabled:text-zinc-400"
             >
               {isLoading ? (

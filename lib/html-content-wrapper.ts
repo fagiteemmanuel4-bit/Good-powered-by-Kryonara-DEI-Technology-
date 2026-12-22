@@ -3,7 +3,16 @@ export function htmlContentWrapper(
   name = "Untitled",
   pageId: string
 ) {
-  const sanitizedHtml = code
+  const escapeHtml = (value: string) =>
+    value
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#039;")
+
+  const safeCode = typeof code === "string" ? code : ""
+  const sanitizedHtml = safeCode
     .replace(
       /<div([^>]*)class="([^"]*)\b(h-screen|min-h-screen|h-full)\b([^"]*)"([^>]*)>/i,
       '<div$1class="$2$4"$5>'
@@ -18,7 +27,7 @@ export function htmlContentWrapper(
 <head>
   <meta charset="utf-8"/>
   <meta name="viewport" content="width=device-width,initial-scale=1"/>
-  <title>${name}</title>
+  <title>${escapeHtml(name)}</title>
 
   <link rel="preconnect" href="https://fonts.googleapis.com"/>
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
@@ -45,7 +54,7 @@ export function htmlContentWrapper(
 
   <script>
     (()=>{
-      const pageId='${pageId}';
+      const pageId=${JSON.stringify(pageId)};
       const send=()=>{
         const r=document.getElementById('root')?.firstElementChild;
         const h=r?.className.match(/h-(screen|full)|min-h-screen/)?Math.max(900,innerHeight):Math.max(r?.scrollHeight||0,document.body.scrollHeight,900);

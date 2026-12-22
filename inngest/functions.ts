@@ -42,35 +42,58 @@ const updateProject = async (id: string, data: ProjectData) => {
   })
 }
 
+const getFailureEventData = (event: unknown): {
+  projectId?: unknown
+  pageId?: unknown
+} => {
+  const payload = event as {
+    data?: {
+      projectId?: unknown
+      pageId?: unknown
+      event?: { data?: { projectId?: unknown; pageId?: unknown } }
+    }
+    event?: { data?: { projectId?: unknown; pageId?: unknown } }
+  }
+
+  return (
+    payload.data?.event?.data ??
+    payload.data ??
+    payload.event?.data ??
+    {}
+  )
+}
+
 const markGenerationFailed = async (projectId: string, error: unknown, pageId?: string) => {
   const detail = error instanceof Error ? error.message : String(error)
   const isRateLimited = /429|rate.?limit/i.test(detail)
 
-  await db.project.update({
-    where: { id: projectId },
-    data: {
-      status: "FAILED",
-      currentStep: null,
-      agentMessage: isRateLimited
-        ? "The AI provider is temporarily rate-limited. Please try again later. If this continues, check your OpenRouter usage limits."
-        : "Goo couldn't finish generating this design. Please try again.",
-    },
-  })
+  await db.$transaction(async (tx) => {
+    await tx.project.update({
+      where: { id: projectId },
+      data: {
+        status: "FAILED",
+        currentStep: null,
+        agentMessage: isRateLimited
+          ? "The AI provider is temporarily rate-limited. Please try again later. If this continues, check your OpenRouter usage limits."
+          : "Goo couldn't finish generating this design. Please try again.",
+      },
+    })
 
-  if (pageId) {
-    await db.page.updateMany({
-      where: { id: pageId },
+    await tx.page.updateMany({
+      where: pageId ? { id: pageId, projectId } : { projectId, generating: true },
       data: { generating: false },
     })
-  }
+  })
 }
 
 export const generateAppAction = inngest.createFunction(
   {
     id: "generate-web-app",
+    retries: 2,
     triggers: { event: "app/generate.requested" },
     onFailure: async ({ event, error }) => {
-      const projectId = event.data.event?.data?.projectId
+      const payload = getFailureEventData(event)
+      const projectId = payload?.projectId
       if (typeof projectId === "string") {
         await markGenerationFailed(projectId, error)
       }
@@ -87,6 +110,7 @@ export const generateAppAction = inngest.createFunction(
 
       const { fullStream } = streamText({
         model: openRouterModel,
+        abortSignal: AbortSignal.timeout(120_000),
         system:
           "Your are a friendly AI designer. In 2-3 sentences explain how you will build this app, mentioning the design system and key screens. Then list each screen as a short bullet. Be concise",
         prompt: `Plan the design for ${prompt}`,
@@ -117,6 +141,7 @@ export const generateAppAction = inngest.createFunction(
 
       const result = await generateText({
         model: openRouterModel,
+        abortSignal: AbortSignal.timeout(180_000),
         output: Output.object({ schema: PageSchema }),
         system:
           "Design a comprehensive app sitemap. Always start with a Design System page. Use concise screen categories such as dashboard, landing, ecommerce, form, settings, editor, or library.",
@@ -130,14 +155,33 @@ export const generateAppAction = inngest.createFunction(
         throw new Error("The AI model returned an empty sitemap. Please retry generation.")
       }
 
-      const pages = rawPages.map((page, index) => ({
-        ...page,
-        description:
-          page.description?.trim() ||
-          (index === 0
-            ? "Shared visual foundations, typography, colors, spacing, and reusable components."
-            : `The ${page.name} screen for the requested application.`),
-      }))
+      const seenPaths = new Set<string>()
+      const pages = rawPages
+        .map((page, index) => {
+          const normalizedPath =
+            page.path.trim().startsWith("/")
+              ? page.path.trim()
+              : `/${page.path.trim()}`
+          return {
+            ...page,
+            path: normalizedPath,
+            description:
+              page.description?.trim() ||
+              (index === 0
+                ? "Shared visual foundations, typography, colors, spacing, and reusable components."
+                : `The ${page.name} screen for the requested application.`),
+          }
+        })
+        .filter((page) => {
+          if (!page.path || seenPaths.has(page.path)) return false
+          seenPaths.add(page.path)
+          return true
+        })
+        .slice(0, 12)
+
+      if (!pages.length) {
+        throw new Error("The AI model returned an invalid sitemap. Please retry generation.")
+      }
 
       await updateProject(projectId, {
         totalPages: pages.length,
@@ -180,6 +224,7 @@ export const generateAppAction = inngest.createFunction(
 
         const { text } = await generateText({
           model: openRouterModel,
+          abortSignal: AbortSignal.timeout(180_000),
           system:
             "You are a Master Web Designer. Output ONLY raw inner HTML for the <body> tag. Use Tailwind via CDN. NO markdown, no code fences, no DOCTYPE.",
           prompt: `Build a pixel-perfect "${page.name}" screen. 
@@ -219,10 +264,16 @@ export const generateAppAction = inngest.createFunction(
         "Improve navigation and interactions",
       ]
 
+      const [donePages, generatingPages] = await Promise.all([
+        db.page.count({ where: { projectId, code: { not: null } } }),
+        db.page.count({ where: { projectId, generating: true } }),
+      ])
+
       await updateProject(projectId, {
-        status: "COMPLETED",
-        currentStep: null,
-        suggestions: JSON.stringify(suggestions),
+        status: generatingPages === 0 ? "COMPLETED" : "GENERATING",
+        currentStep: generatingPages === 0 ? null : "Completing remaining screens",
+        donePages,
+        suggestions: generatingPages === 0 ? JSON.stringify(suggestions) : null,
       })
     })
 
@@ -237,7 +288,7 @@ export const generatePageAction = inngest.createFunction(
     retries: 1,
     triggers: { event: "app/add-page.requested" },
     onFailure: async ({ event, error }) => {
-      const originalEvent = event.data.event?.data
+      const originalEvent = getFailureEventData(event)
       const projectId = originalEvent?.projectId
       const pageId = originalEvent?.pageId
       if (typeof projectId === "string") {
@@ -267,6 +318,7 @@ export const generatePageAction = inngest.createFunction(
 
       const { fullStream } = streamText({
         model: openRouterModel,
+        abortSignal: AbortSignal.timeout(120_000),
         system:
           "You are a friendly dedsigner. In 1-2 sentences describe how you will build this screen to match the existing app design. Be specific.",
         prompt: `Plan a new screen: "${prompt}" for an app about: ${project?.prompt ?? ""}`,
@@ -294,6 +346,7 @@ export const generatePageAction = inngest.createFunction(
 
       const { text } = await generateText({
         model: openRouterModel,
+        abortSignal: AbortSignal.timeout(180_000),
         system: `You are a Master ${type === "WEB" ? "Web" : "Mobile App"} Designer. Output ONLY raw inner HTML for the <body> tag. Use Tailwind via CDN. NO markdown, no code fences, no DOCTYPE.`,
         prompt: `Build a pixel-perfect "${prompt}" screen
         App context: ${project?.prompt ?? prompt}
@@ -306,7 +359,7 @@ export const generatePageAction = inngest.createFunction(
 
     await step.run("save-page", async () => {
       await db.page.update({
-        where: { id: pageId },
+        where: { id: pageId, projectId },
         data: {
           name: prompt.split(" ").slice(0, 5).join(" "),
           code: html,
@@ -314,9 +367,17 @@ export const generatePageAction = inngest.createFunction(
         },
       })
 
+      const [donePages, totalPages, generatingPages] = await Promise.all([
+        db.page.count({ where: { projectId, code: { not: null } } }),
+        db.page.count({ where: { projectId } }),
+        db.page.count({ where: { projectId, generating: true } }),
+      ])
+
       await updateProject(projectId, {
-        status: "COMPLETED",
-        currentStep: null,
+        status: generatingPages === 0 ? "COMPLETED" : "GENERATING",
+        currentStep: generatingPages === 0 ? null : "Completing remaining screens",
+        donePages,
+        totalPages,
       })
     })
 

@@ -2,7 +2,7 @@
 
 **An open-source AI design agent that turns a single prompt into a complete, multi-screen app design.**
 
-A pixel-perfect clone of Google Stitch, built with Next.js 16, the Vercel AI SDK, Gemini, and Inngest.
+A pixel-perfect clone of Google Stitch, built with Next.js 16, the Vercel AI SDK, OpenRouter, and Inngest.
 
 [Live Demo](https://stick-coral.vercel.app/)
 
@@ -16,7 +16,7 @@ This repo is the full implementation accompanying the [YouTube build series](htt
 
 ## Features
 
-- **Real-time AI generation** — watch screens stream in live as Gemini designs them
+- **AI generation** — watch plan text and design state update as OpenRouter builds screens
 - **Infinite canvas** — pan, zoom, and arrange screens freely with `react-zoom-pan-pinch` and `react-rnd`
 - **Live agent reasoning** — see the AI's planning text stream into the side panel character-by-character
 - **Multi-screen consistency** — generated screens share a coherent design system
@@ -34,7 +34,7 @@ This repo is the full implementation accompanying the [YouTube build series](htt
 | Database          | Postgres on Neon                                  |
 | ORM               | Prisma 7                                          |
 | Background jobs   | Inngest                                           |
-| AI                | Vercel AI SDK 6 + Gemini 3.0 Flash via AI Gateway |
+| AI                | Vercel AI SDK 6 + OpenRouter |
 | Auth              | Better Auth                                       |
 | Styling           | Tailwind CSS 4                                    |
 | UI primitives     | shadcn/ui                                         |
@@ -48,7 +48,7 @@ The interesting bit isn't the UI — it's the data flow that makes generation fe
 ```
 User prompt
     ↓
-POST /api/project/generate
+POST /api/projects/generate
     ↓
 Create Project row (status: ANALYZING)
     ↓
@@ -63,7 +63,7 @@ Inngest event dispatched
 │  └─ Step 5: Generate suggestions    │ → DB write
 └─────────────────────────────────────┘
     ↓
-Frontend polls GET /api/project/[id] every 1.2s
+Frontend polls GET /api/projects/[id] every 1.2s
     ↓
 UI re-renders with latest state
 ```
@@ -80,7 +80,7 @@ Three things make this work:
 
 - Node.js 20+
 - A Postgres database (Neon free tier works great)
-- A Vercel AI Gateway API key
+- An OpenRouter API key
 - An Inngest account (free tier is plenty)
 
 ### Setup
@@ -112,8 +112,9 @@ Open `http://localhost:3000` and start designing.
 # Database
 DATABASE_URL="postgresql://..."
 
-# AI Gateway (https://vercel.com/ai-gateway)
-AI_GATEWAY_API_KEY="..."
+# OpenRouter
+OPENROUTER_API_KEY="..."
+OPENROUTER_MODEL="openrouter/free"
 
 # Inngest (https://inngest.com)
 INNGEST_EVENT_KEY="..."
@@ -131,18 +132,18 @@ BETTER_AUTH_URL="http://localhost:3000"
 The `generateAppAction` Inngest function runs five sequential steps:
 
 1. **Plan** — streams a 2-3 sentence design plan into the project's `agentMessage` field, writing to the DB every 80 characters so the frontend can show the text appearing in real time.
-2. **Sitemap** — uses Gemini's structured output to generate a 4-page sitemap. The first page is always a Design System.
+2. **Sitemap** — uses OpenRouter's structured output to generate a 4-page sitemap. The first page is always a Design System.
 3. **Skeleton** — creates `Page` rows with `generating: true`. The frontend immediately shows loading placeholders.
 4. **Per-page generation** — loops through the sitemap, generates each page's HTML, and updates `donePages`.
-5. **Suggestions** — generates 3-4 follow-up prompts for the user to try next.
+5. **Suggestions** — adds deterministic follow-up prompts for the user to try next.
 
 ### Adding screens to existing projects
 
-When a user types into the chat bar on an existing project, the `generatePageAction` runs a smaller version of the pipeline. It fetches one existing page as a style reference and feeds the first 600 chars to Gemini as a style anchor — this keeps new screens consistent with the original design language.
+When a user types into the chat bar on an existing project, the `generatePageAction` runs a smaller version of the pipeline. It fetches one existing page as a style reference and feeds the first 600 chars to OpenRouter as a style anchor — this keeps new screens consistent with the original design language.
 
 ### Real-time updates
 
-The project page polls `GET /api/project/[id]` every 1.2 seconds while `status` is `ANALYZING` or `GENERATING`, then drops to every 8 seconds when `COMPLETED`. A `statusRef` keeps the latest status outside React state so the polling interval doesn't need to re-create itself on every update.
+The project page polls `GET /api/projects/[id]` every 1.2 seconds while `status` is `ANALYZING` or `GENERATING`, and stops polling once a terminal state is reached. A `statusRef` keeps the latest status outside React state.
 
 ## License
 

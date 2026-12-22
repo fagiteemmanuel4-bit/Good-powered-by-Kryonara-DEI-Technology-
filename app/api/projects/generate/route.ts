@@ -19,6 +19,15 @@ export async function POST(req: Request) {
     if (!prompt) {
       return NextResponse.json({ error: "Prompt is required" }, { status: 400 })
     }
+    if (prompt.length > 4000) {
+      return NextResponse.json({ error: "Prompt must be 4000 characters or fewer" }, { status: 400 })
+    }
+    if (!process.env.OPENROUTER_API_KEY?.trim()) {
+      return NextResponse.json(
+        { error: "AI generation is not configured. Set OPENROUTER_API_KEY and try again." },
+        { status: 503 }
+      )
+    }
 
     const project = await db.project.create({
       data: {

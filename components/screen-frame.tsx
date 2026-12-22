@@ -43,7 +43,11 @@ export default function ScreenFrame({
 
   useEffect(() => {
     const handleSizeChange = (e: MessageEvent) => {
-      if (e.data.type === "FRAME_HEIGHT" && e.data.pageId === page.id) {
+      if (
+        e.source === iframeRef.current?.contentWindow &&
+        e.data?.type === "FRAME_HEIGHT" &&
+        e.data.pageId === page.id
+      ) {
         setSize((prev) => ({
           ...prev,
           height: e.data.height,

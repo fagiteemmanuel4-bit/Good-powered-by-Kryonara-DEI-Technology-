@@ -31,7 +31,6 @@ const TIPS = [
 export default function ProjectIdPage() {
   const { id } = useParams<{ id: string }>()
   const [project, setProject] = useState<ProjectIdProps | null>(null)
-  const [tipIndex, setTipIndex] = useState(0)
   const [isError, setIsError] = useState(false)
   const statusRef = useRef<string>("IDLE")
 
@@ -62,7 +61,9 @@ export default function ProjectIdPage() {
     function schedule() {
       const active =
         statusRef.current === "ANALYZING" || statusRef.current === "GENERATING"
-      timerId = setTimeout(fetchOnce, active ? 1200 : 8000)
+      if (active) {
+        timerId = setTimeout(fetchOnce, 1200)
+      }
     }
 
     fetchOnce()
@@ -82,7 +83,7 @@ export default function ProjectIdPage() {
 
     await fetch(`/api/projects/${id}/page`, {
       method: "DELETE",
-      headers: { "Content-Type": "appliction/json" },
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ pageId }),
     })
   }
@@ -140,8 +141,9 @@ export default function ProjectIdPage() {
       {/* <StatusBar prompt={project.prompt} status={project.status} /> */}
       <ChatBar
         projectId={project.id}
+        status={project.status}
         suggestions={project.status === "COMPLETED" ? project.suggestions : []}
-        tip={isGenerating ? TIPS[tipIndex] : undefined}
+        tip={isGenerating ? TIPS[0] : undefined}
       />
     </main>
   )
