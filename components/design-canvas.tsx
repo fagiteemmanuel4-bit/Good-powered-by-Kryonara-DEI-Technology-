@@ -36,7 +36,7 @@ export default function DesignCanvas({
   return (
     <div className="absolute inset-0 top-12.25">
       {isGenerating && (
-        <div className="goo-live-cursor pointer-events-none absolute left-[22%] top-[28%] z-40 hidden sm:block" aria-hidden="true">
+        <div className="goo-live-cursor pointer-events-none absolute left-[22%] top-[28%] z-40 block" aria-hidden="true">
           <MousePointer2 className="h-6 w-6 fill-zinc-950 text-white drop-shadow-md" />
           <span className="ml-4 -mt-1 block rounded-md bg-zinc-950 px-2 py-1 text-[10px] font-medium text-white shadow-lg">Goo · drawing UI</span>
         </div>
