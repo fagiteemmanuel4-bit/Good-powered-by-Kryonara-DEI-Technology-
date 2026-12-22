@@ -364,7 +364,7 @@ export const generatePageAction = inngest.createFunction(
 
       const { text } = await generateText({
         model: openRouterModel,
-        abortSignal: AbortSignal.timeout(180_000),
+        abortSignal: AbortSignal.timeout(100_000),
         system: `You are a Master ${type === "WEB" ? "Web" : "Mobile App"} Designer. Output ONLY raw inner HTML for the <body> tag. Use Tailwind via CDN. NO markdown, no code fences, no DOCTYPE.`,
         prompt: `Build a pixel-perfect "${prompt}" screen
         App context: ${project?.prompt ?? prompt}
@@ -372,7 +372,11 @@ export const generatePageAction = inngest.createFunction(
          Output only the <body> inner HTML.`,
       })
 
-      return text.replace(/```html|```/g, "").trim()
+      const html = text.replace(/```html|```/g, "").trim()
+      if (!html || html.length < 80) {
+        throw new Error("The model returned empty or incomplete HTML. Please retry this screen.")
+      }
+      return html
     })
 
     await step.run("save-page", async () => {
