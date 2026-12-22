@@ -139,20 +139,36 @@ export const generateAppAction = inngest.createFunction(
         currentStep: "Building the design system",
       })
 
-      const result = await generateText({
-        model: openRouterModel,
-        abortSignal: AbortSignal.timeout(180_000),
-        output: Output.object({ schema: PageSchema }),
-        system:
-          "Design a comprehensive app sitemap. Always start with a Design System page. Use concise screen categories such as dashboard, landing, ecommerce, form, settings, editor, or library.",
-        prompt: `Sitemap for ${prompt}. Include 4 pages total. First page must be name="Design System", path"/design-system", type="dashboard"`,
-      })
-
-      const rawSitemap = result.output
-      const rawPages = rawSitemap.pages ?? rawSitemap.sitemap
+      // Free-model structured output is not reliable enough to block the
+      // entire project. Fall back to a valid, deterministic sitemap on errors.
+      let rawPages: z.infer<typeof PageSchema>["pages"] = undefined
+      try {
+        const result = await generateText({
+          model: openRouterModel,
+          abortSignal: AbortSignal.timeout(75_000),
+          output: Output.object({ schema: PageSchema }),
+          system:
+            "Return a valid app sitemap. Always include a Design System page first. Use concise screen categories such as dashboard, landing, ecommerce, form, settings, editor, or library.",
+          prompt: `Sitemap for ${prompt}. Include 4 pages total. First page must be name="Design System", path="/design-system", type="dashboard".`,
+        })
+        rawPages = result.output?.pages ?? result.output?.sitemap
+      } catch (error) {
+        console.warn("Sitemap model response failed; using fallback:", error)
+      }
 
       if (!rawPages?.length) {
-        throw new Error("The AI model returned an empty sitemap. Please retry generation.")
+        const lowerPrompt = prompt.toLowerCase()
+        const secondPage = /shop|store|commerce|product|market/i.test(lowerPrompt)
+          ? { name: "Products", path: "/products", type: "ecommerce" }
+          : /task|project|team|manage|work/i.test(lowerPrompt)
+            ? { name: "Workspace", path: "/workspace", type: "dashboard" }
+            : { name: "Home", path: "/home", type: "landing" }
+        rawPages = [
+          { name: "Design System", path: "/design-system", type: "dashboard" },
+          secondPage,
+          { name: "Dashboard", path: "/dashboard", type: "dashboard" },
+          { name: "Settings", path: "/settings", type: "settings" },
+        ]
       }
 
       const seenPaths = new Set<string>()
@@ -207,49 +223,51 @@ export const generateAppAction = inngest.createFunction(
       }
     })
 
-    for (let i = 0; i < schema.pages.length; i++) {
-      const page = schema.pages[i]
+    // Generate two screens at a time to reduce latency without flooding
+    // the free-model router or the database with concurrent requests.
+    for (let batchStart = 0; batchStart < schema.pages.length; batchStart += 2) {
+      const batch = schema.pages.slice(batchStart, batchStart + 2)
+      await Promise.all(batch.map(async (page, batchIndex) => {
+        const i = batchStart + batchIndex
+        const generated = await step.run(`generate-page-${i}`, async () => {
+          await updateProject(projectId, {
+            currentStep: `Generating screen ${i + 1} of ${schema.pages.length}: ${page.name}`,
+          })
 
-      const generated = await step.run(`generate-page-${i}`, async () => {
-        const stepLabel =
-          i === 0
-            ? "Building the design system"
-            : `Applying the design system to the screens (${i}/${schema.pages.length - 1})`
+          const projectPage = await db.page.findFirst({
+            where: { projectId, path: page.path },
+          })
+          if (!projectPage) throw new Error(`Could not find page record for ${page.path}`)
 
-        await updateProject(projectId, { currentStep: stepLabel })
+          const { text } = await generateText({
+            model: openRouterModel,
+            abortSignal: AbortSignal.timeout(100_000),
+            system:
+              "You are a Master Web Designer. Output ONLY raw inner HTML for the <body> tag. Use Tailwind via CDN. NO markdown, no code fences, no DOCTYPE.",
+            prompt: `Build a polished, responsive "${page.name}" screen.
+            App context: ${prompt}
+            Screen purpose: ${page.description}
+            Style: professional, cohesive design system, strong hierarchy, realistic data, accessible contrast, Tailwind only.`,
+          })
 
-        const project = await db.page.findFirst({
-          where: { projectId, path: page.path },
+          const html = text.replace(/```html|```/g, "").trim()
+          if (!html || html.length < 80) {
+            throw new Error(`The model returned empty or incomplete HTML for ${page.name}`)
+          }
+          return { html, pageId: projectPage.id }
         })
 
-        const { text } = await generateText({
-          model: openRouterModel,
-          abortSignal: AbortSignal.timeout(180_000),
-          system:
-            "You are a Master Web Designer. Output ONLY raw inner HTML for the <body> tag. Use Tailwind via CDN. NO markdown, no code fences, no DOCTYPE.",
-          prompt: `Build a pixel-perfect "${page.name}" screen. 
-          App context: ${prompt}
-          Screen purpose: ${page.description}
-          Style: vibrant, accents, Inter font, realistic data, Tailwind only.
-          `,
-        })
-
-        return {
-          html: text.replace(/```html|```/g, "").trim(),
-          pageId: project?.id ?? "",
-        }
-      })
-
-      await step.run(`save-page-${i}`, async () => {
-        if (generated.pageId) {
+        await step.run(`save-page-${i}`, async () => {
           await db.page.update({
             where: { id: generated.pageId },
             data: { code: generated.html, generating: false },
           })
-        }
-
-        await updateProject(projectId, { donePages: i + 1 })
-      })
+          const donePages = await db.page.count({
+            where: { projectId, code: { not: null } },
+          })
+          await updateProject(projectId, { donePages })
+        })
+      }))
     }
 
     await step.run("finish", async () => {
@@ -346,7 +364,7 @@ export const generatePageAction = inngest.createFunction(
 
       const { text } = await generateText({
         model: openRouterModel,
-        abortSignal: AbortSignal.timeout(180_000),
+        abortSignal: AbortSignal.timeout(100_000),
         system: `You are a Master ${type === "WEB" ? "Web" : "Mobile App"} Designer. Output ONLY raw inner HTML for the <body> tag. Use Tailwind via CDN. NO markdown, no code fences, no DOCTYPE.`,
         prompt: `Build a pixel-perfect "${prompt}" screen
         App context: ${project?.prompt ?? prompt}
@@ -354,7 +372,11 @@ export const generatePageAction = inngest.createFunction(
          Output only the <body> inner HTML.`,
       })
 
-      return text.replace(/```html|```/g, "").trim()
+      const html = text.replace(/```html|```/g, "").trim()
+      if (!html || html.length < 80) {
+        throw new Error("The model returned empty or incomplete HTML. Please retry this screen.")
+      }
+      return html
     })
 
     await step.run("save-page", async () => {
