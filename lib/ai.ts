@@ -6,10 +6,23 @@ const openRouter = createOpenAICompatible({
   apiKey: process.env.OPENROUTER_API_KEY,
 })
 
-// Use OpenRouter's free-model router by default. It selects an available
-// free model instead of pinning every generation to one overloaded provider.
-// An explicit OPENROUTER_MODEL can be set in Vercel when a different model
-// is intentionally configured.
-const modelId = process.env.OPENROUTER_MODEL?.trim() || "openrouter/free"
+const defaultModel = process.env.OPENROUTER_MODEL?.trim() || "openrouter/free"
 
-export const openRouterModel = openRouter.chatModel(modelId)
+export type AgentRole = "architect" | "builder" | "reviewer"
+
+/**
+ * Each role can be routed to a separately configured OpenRouter model.
+ * Without role-specific environment variables, Goo safely falls back to the
+ * configured default model instead of referencing unconfigured providers.
+ */
+export function getAgentModel(role: AgentRole) {
+  const envKey = {
+    architect: "OPENROUTER_MODEL_ARCHITECT",
+    builder: "OPENROUTER_MODEL_BUILDER",
+    reviewer: "OPENROUTER_MODEL_REVIEWER",
+  }[role]
+  const modelId = process.env[envKey]?.trim() || defaultModel
+  return openRouter.chatModel(modelId)
+}
+
+export const openRouterModel = getAgentModel("builder")
